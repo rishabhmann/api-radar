@@ -1,0 +1,75 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum AuthType {
+  NONE
+  API_KEY
+  OAUTH
+  USER_AGENT
+}
+
+model User {
+  id        String     @id @default(uuid())
+  email     String     @unique
+  password  String
+  name      String
+  role      Role       @default(USER)
+  bookmarks Bookmark[]
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+}
+
+model Api {
+  id            String        @id @default(uuid())
+  name          String
+  description   String
+  category      String
+  authType      AuthType      @default(NONE)
+  isHttps       Boolean       @default(true)
+  link          String
+  bookmarks     Bookmark[]
+  uptimeChecks  UptimeCheck[]
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  @@index([category])
+}
+
+model Bookmark {
+  id        String   @id @default(uuid())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  api       Api      @relation(fields: [apiId], references: [id], onDelete: Cascade)
+  apiId     String
+  createdAt DateTime @default(now())
+
+  @@unique([userId, apiId])
+}
+
+model UptimeCheck {
+  id             String   @id @default(uuid())
+  api            Api      @relation(fields: [apiId], references: [id], onDelete: Cascade)
+  apiId          String
+  isUp           Boolean
+  statusCode     Int?
+  responseTimeMs Int?
+  checkedAt      DateTime @default(now())
+
+  @@index([apiId, checkedAt])
+}
