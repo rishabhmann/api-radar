@@ -47,9 +47,9 @@ export class ApisService {
     return api;
   }
 
-  async update(id: string, dto: UpdateApiDto) {
+  async update(id: string, updateApiDto: UpdateApiDto) {
     await this.findOne(id); // reuses the not-found check above
-    return this.prisma.api.update({ where: { id }, data: dto });
+    return this.prisma.api.update({ where: { id }, data: updateApiDto });
   }
 
   async remove(id: string) {

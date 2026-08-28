@@ -22,6 +22,7 @@ export class CreateApiDto {
   category!: string;
 
   @IsUrl()
+  @IsNotEmpty()
   link!: string;
 
   @IsEnum(AuthType)
