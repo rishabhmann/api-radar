@@ -6,7 +6,7 @@ import { ApisModule } from './apis/apis.module';
 import { UsersModule } from './users/users.module';
 import { AuthModule } from './auth/auth.module';
 import { ConfigModule } from '@nestjs/config';
-
+import { BookmarksModule } from './bookmarks/bookmarks.module';
 @Module({
   imports: [
     ConfigModule.forRoot({
@@ -16,6 +16,7 @@ import { ConfigModule } from '@nestjs/config';
     ApisModule,
     UsersModule,
     AuthModule,
+    BookmarksModule,
   ],
   controllers: [AppController],
   providers: [AppService],
