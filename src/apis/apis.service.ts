@@ -1,20 +1,31 @@
 /* eslint-disable prettier/prettier */
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateApiDto } from './dto/create-api.dto';
 import { UpdateApiDto } from './dto/update-api.dto';
 import { QueryApiDto } from './dto/query-api.dto';
 import { Prisma } from '../../generated/prisma/client';
+import { CACHE_MANAGER, type Cache } from '@nestjs/cache-manager';
 
 @Injectable()
 export class ApisService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    
+    @Inject(CACHE_MANAGER) 
+    private cacheManager: Cache
+  ) {}
 
   create(createApiDto: CreateApiDto) {
     return this.prisma.api.create({ data: createApiDto });
   }
 
   async findAll(query: QueryApiDto) {
+    const cacheKey = `apis:${JSON.stringify(query)}`;
+
+    const cacheValue = await this.cacheManager.get(cacheKey);
+    if (cacheValue) return cacheValue;
+
     const { category, search, authType, page, limit } = query;
 
     const where: Prisma.ApiWhereInput = {
@@ -38,7 +49,11 @@ export class ApisService {
       this.prisma.api.count({ where }),
     ]);
 
-    return { data, total, page, limit, totalPages: Math.ceil(total / limit) };
+    const result = { data, total, page, limit, totalPages: Math.ceil(total / limit) };
+
+    await this.cacheManager.set(cacheKey, result);
+
+    return result;
   }
 
   async findOne(id: string) {
