@@ -9,8 +9,21 @@ import { ConfigModule } from '@nestjs/config';
 import { BookmarksModule } from './bookmarks/bookmarks.module';
 import { CacheModule } from '@nestjs/cache-manager';
 import { createKeyv } from '@keyv/redis';
+import { MonitoringModule } from './monitoring/monitoring.module';
+import { ScheduleModule } from '@nestjs/schedule';
+import { BullModule } from '@nestjs/bullmq';
 @Module({
   imports: [
+    ScheduleModule.forRoot(), // 👈 enables @Cron() decorators anywhere in the app
+    BullModule.forRootAsync({
+      useFactory: () => ({
+        connection: {
+          url: process.env.REDIS_URL,
+          tls: process.env.REDIS_URL?.startsWith('rediss://') ? {} : undefined,
+          maxRetriesPerRequest: null,
+        },
+      }),
+    }),
     ConfigModule.forRoot({
       isGlobal: true,
     }),
@@ -26,6 +39,7 @@ import { createKeyv } from '@keyv/redis';
     UsersModule,
     AuthModule,
     BookmarksModule,
+    MonitoringModule,
   ],
   controllers: [AppController],
   providers: [AppService],
