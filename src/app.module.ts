@@ -9,9 +9,11 @@ import { ConfigModule } from '@nestjs/config';
 import { BookmarksModule } from './bookmarks/bookmarks.module';
 import { CacheModule } from '@nestjs/cache-manager';
 import { createKeyv } from '@keyv/redis';
-import { MonitoringModule } from './monitoring/monitoring.module';
+// import { MonitoringModule } from './monitoring/monitoring.module';
 import { ScheduleModule } from '@nestjs/schedule';
 import { BullModule } from '@nestjs/bullmq';
+import { EventEmitterModule } from '@nestjs/event-emitter';
+import { NotificationsModule } from './notifications/notifications.module';
 @Module({
   imports: [
     ScheduleModule.forRoot(), // 👈 enables @Cron() decorators anywhere in the app
@@ -34,12 +36,14 @@ import { BullModule } from '@nestjs/bullmq';
         ttl: 60 * 1000, // 60 seconds, in milliseconds
       }),
     }),
+    EventEmitterModule.forRoot(), // 👈 enables emit/@OnEvent app-wide
     PrismaModule,
     ApisModule,
     UsersModule,
     AuthModule,
     BookmarksModule,
-    MonitoringModule,
+    NotificationsModule,
+    // MonitoringModule,
   ],
   controllers: [AppController],
   providers: [AppService],

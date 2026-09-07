@@ -2,7 +2,6 @@ import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
 import { ApiHealthCheckProcessor } from './api-health-check.processor';
 import { ApiHealthCheckProducer } from './api-health-check.producer';
-
 @Module({
   imports: [
     BullModule.registerQueue({

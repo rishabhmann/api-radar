@@ -3,6 +3,8 @@ import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { PrismaService } from '../prisma/prisma.service';
 import { Job } from 'bullmq';
 import { Logger } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { ApiDownEvent } from './events/api-down.event';
 
 interface ApiHealthCheckJobData {
   apiId: string;
@@ -13,7 +15,10 @@ interface ApiHealthCheckJobData {
 export class ApiHealthCheckProcessor extends WorkerHost {
   private readonly logger = new Logger(ApiHealthCheckProcessor.name);
 
-  constructor(private prisma: PrismaService) {
+  constructor(
+    private prisma: PrismaService,
+    private eventEmitter: EventEmitter2,
+  ) {
     super();
   }
 
@@ -21,6 +26,8 @@ export class ApiHealthCheckProcessor extends WorkerHost {
     const { apiId, url } = job.data;
 
     const startTime = Date.now();
+    let isUp: boolean;
+    let statusCode: number | null = null;
 
     try {
       const controller = new AbortController();
@@ -32,25 +39,33 @@ export class ApiHealthCheckProcessor extends WorkerHost {
       });
       clearTimeout(timeout);
 
-      await this.prisma.uptimeCheck.create({
-        data: {
-          apiId,
-          isUp: response.ok,
-          statusCode: response.status,
-          responseTimeMs: Date.now() - startTime,
-        },
-      });
-    } catch (error) {
+      isUp = response.ok;
+      statusCode = response.status;
+    } catch (error: any) {
       // The target API being unreachable is NOT a bug in our job — it's a valid result.
-      await this.prisma.uptimeCheck.create({
-        data: {
-          apiId,
-          isUp: false,
-          statusCode: null,
-          responseTimeMs: Date.now() - startTime,
-        },
-      });
+      isUp = false;
       this.logger.debug(`Health check failed for ${url}: ${error.message}`);
+    }
+
+    // 1. Look up the PREVIOUS check for this API, before writing the new one
+    const previousCheck = await this.prisma.uptimeCheck.findFirst({
+      where: { apiId },
+      orderBy: { checkedAt: 'desc' },
+    });
+
+    // 2. Write the new result
+    await this.prisma.uptimeCheck.create({
+      data: { apiId, isUp, statusCode, responseTimeMs: Date.now() - startTime },
+    });
+
+    // 3. Did it just flip from up → down?
+    const justWentDown = previousCheck?.isUp === true && isUp === false;
+
+    if (justWentDown) {
+      const api = await this.prisma.api.findUnique({ where: { id: apiId } });
+      if (!api) return;
+      this.eventEmitter.emit('api.down', new ApiDownEvent(apiId, api?.name));
+      this.logger.log(`Emitted api.down event for ${api.name}`);
     }
   }
 }
