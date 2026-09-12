@@ -14,8 +14,26 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { BullModule } from '@nestjs/bullmq';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { NotificationsModule } from './notifications/notifications.module';
+import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
+import { AllExceptionsFilter } from './common/filters/http-exception.filter';
+import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
+import { TransformInterceptor } from './common/interceptors/transform.interceptor';
+import { LoggerModule } from 'nestjs-pino';
+import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
+import * as Joi from 'joi';
+
 @Module({
   imports: [
+    LoggerModule.forRoot({
+      pinoHttp: {
+        redact: ['req.headers.authorization', 'req.headers.cookie'], // remove authorisation bearer and cookie from logs
+        transport:
+          process.env.NODE_ENV !== 'production'
+            ? { target: 'pino-pretty', options: { singleLine: true } }
+            : undefined,
+        level: process.env.NODE_ENV !== 'production' ? 'debug' : 'info',
+      },
+    }),
     ScheduleModule.forRoot(), // 👈 enables @Cron() decorators anywhere in the app
     BullModule.forRootAsync({
       useFactory: () => ({
@@ -28,6 +46,12 @@ import { NotificationsModule } from './notifications/notifications.module';
     }),
     ConfigModule.forRoot({
       isGlobal: true,
+      validationSchema: Joi.object({
+        DATABASE_URL: Joi.string().required(),
+        JWT_SECRET: Joi.string().min(32).required(),
+        REDIS_URL: Joi.string().required(),
+        PORT: Joi.number().default(3000),
+      }),
     }),
     CacheModule.registerAsync({
       isGlobal: true,
@@ -37,6 +61,9 @@ import { NotificationsModule } from './notifications/notifications.module';
       }),
     }),
     EventEmitterModule.forRoot(), // 👈 enables emit/@OnEvent app-wide
+    ThrottlerModule.forRoot([
+      { name: 'default', ttl: 60000, limit: 100 }, // 100 requests per 60s, per IP, globally
+    ]),
     PrismaModule,
     ApisModule,
     UsersModule,
@@ -46,6 +73,12 @@ import { NotificationsModule } from './notifications/notifications.module';
     // MonitoringModule,
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [
+    AppService,
+    { provide: APP_FILTER, useClass: AllExceptionsFilter },
+    { provide: APP_INTERCEPTOR, useClass: LoggingInterceptor },
+    { provide: APP_INTERCEPTOR, useClass: TransformInterceptor },
+    { provide: APP_GUARD, useClass: ThrottlerGuard }, // 👈 applies it to every route by default
+  ],
 })
 export class AppModule {}

@@ -4,6 +4,7 @@ import { AuthService } from './auth.service';
 import { LocalAuthGuard } from './guards/local-auth/local-auth.guard';
 import type { RequestWithUser } from './types/request-with-user.type';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 
 @ApiTags('Authorization') // groups all routes in this controller under one heading in the  Swagger UI
 @Controller('auth')
@@ -26,6 +27,7 @@ export class AuthController {
     description: 'Unauthorized - wrong credentials or user does not exist',
   })
   @UseGuards(LocalAuthGuard)
+  @Throttle({ default: { limit: 5, ttl: 60000 } }) // only 5 login attempts per minute per IP
   @Post('login')
   login(@Request() req: RequestWithUser) {
     return this.authService.login(req.user);
